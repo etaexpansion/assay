@@ -33,7 +33,8 @@ But:
 If you're looking for an out of the box test suite which checks these
 constraints, `assay` is for you.
 
-[^1]: Ugh... sorry to use one of Claude's favorite words.
+[^1]: Yes, I know `bit-identical` is one of Claude's favorite words. Yes, I
+(a human being!) am using it, because I think it's the right phrase.
 [^2]: I would be very surprised if this is your motivation, because I think
 Rust's error messages are excellent, and you should probably just submit a
 PR to the original compiler.
