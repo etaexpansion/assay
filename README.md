@@ -9,7 +9,7 @@ Suppose you wish to write an alternative Rust compiler, like the
 [GCC RS](https://github.com/Rust-GCC/gccrs) folks or the
 [mrustc](https://github.com/thepowersgang/mrustc?utm_source=chatgpt.com) folks
 have. How do you know whether your compiler is *correct* - that is, whether you
-produce semantically equivalent programs to the offical `cargo`?
+produce semantically equivalent programs to the offical `rustc`?
 
 There are a few possible approaches:
 
