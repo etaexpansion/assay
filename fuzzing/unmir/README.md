@@ -61,8 +61,6 @@ Rust has no place expression for a field of an enum variant; the only way to
 reach one is a pattern, and a pattern binding creates a reference. MIR creates
 none, and the difference is observable: under Miri, a pointer taken to the
 field through one binding is invalidated by the next write through another.
-An earlier version of `unmir` used `ref` bindings and Miri rejected 213 of 330
-translated programs for that reason, while accepting their MIR form.
 
 So `unmir` does what MIR does, which is pointer arithmetic. For each variant
 field a program touches, it emits a small function that builds a throwaway
@@ -74,12 +72,13 @@ same thing in one line, but it is not stable for enum variants.
 
 Because of the throwaway value, every field of an accessed variant must have a
 type `unmir` can fill in: integers, floats, `bool`, `char`, raw pointers,
-arrays, tuples, and structs and enums made of those. These are the only field
-types Rustlantis generated. A reference field is an error.
+arrays, tuples, and structs and enums made of those. A field of any other
+type, such as a reference, is an error.
 
 Anything else is an error rather than a guess: `Drop`, `SetDiscriminant`,
-`Discriminant`, `Len`, `Offset`, other intrinsics, and the older `Call` syntax.
-None of these appeared in the 330 programs the tool was developed against.
+`Discriminant`, `Len`, `Offset`, other intrinsics, and any `Call` syntax other
+than the one in the table. None of these, and no other field type, appears in
+the 330 programs listed below.
 
 ## What has been checked
 
