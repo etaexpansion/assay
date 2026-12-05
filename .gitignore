@@ -2,3 +2,4 @@
 /.assay/
 /.cargo/
 /.rustup/
+target/

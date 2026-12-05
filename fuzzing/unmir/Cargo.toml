@@ -1,0 +1,17 @@
+[package]
+name = "unmir"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Rewrites Rustlantis custom MIR programs as ordinary Rust"
+license = "UPL-1.0"
+publish = false
+
+[dependencies]
+prettyplease = "0.2"
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full"] }
+
+[dev-dependencies]
+proptest = "1"
