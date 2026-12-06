@@ -1,0 +1,36 @@
+name: corpus
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    strategy:
+      max-parallel: 1
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 350
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo build --release
+      - run: ./target/release/assay corpus build --publish | tee summary.txt
+      - run: tail -n 40 summary.txt > comment.txt
+      - run: cat comment.txt >> "$GITHUB_STEP_SUMMARY"
+      - run: |
+          if gh pr view "$BRANCH" > /dev/null 2>&1; then
+            gh pr comment "$BRANCH" --body-file comment.txt
+          fi

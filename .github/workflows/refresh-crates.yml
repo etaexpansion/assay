@@ -1,0 +1,48 @@
+name: refresh-crates
+on:
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo build --release
+      - run: ./target/release/assay doctor
+      - run: ./target/release/assay crates refresh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: crates-lock
+          path: crates-io-equivalency/crates.lock.toml
+  propose:
+    needs: resolve
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: refresh-crates-${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: crates-lock
+          path: crates-io-equivalency
+      - run: |
+          if git diff --quiet; then
+            exit 0
+          fi
+          git switch -c "$BRANCH"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -am "Refresh the crates lock file"
+          git push origin "$BRANCH"
+          gh pr create --head "$BRANCH" --title "Refresh the crates lock file" --body "Written by \`assay crates refresh\` in the \`refresh-crates\` workflow."

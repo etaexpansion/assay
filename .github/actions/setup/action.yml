@@ -1,0 +1,21 @@
+name: Set up Assay
+description: Installs the pinned toolchains into the checkout, as setup.sh does, and gives later steps the environment of env.sh.
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      with:
+        path: |
+          .rustup
+          .cargo/bin
+        key: toolchains-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('setup.sh', 'rust-toolchain.toml') }}
+    - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      with:
+        path: basic
+        key: basic-${{ hashFiles('reference.toml') }}
+    - shell: sh
+      run: |
+        ./setup.sh
+        . ./env.sh
+        env | grep -E '^(RUSTUP_HOME|CARGO_HOME|ASSAY_CACHE_DIR|ASSAY_WORK_DIR|MIRI_SYSROOT|XDG_[A-Z]+_HOME|TMPDIR)=' >> "$GITHUB_ENV"
+        echo "$CARGO_HOME/bin" >> "$GITHUB_PATH"
