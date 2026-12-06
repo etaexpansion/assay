@@ -49,6 +49,10 @@ pub struct Build {
     pub cache: PathBuf,
     /// The `rustup` program.
     pub rustup: PathBuf,
+    /// Names that narrow the corpus to the tests, packages, and scripts
+    /// whose identifier contains one or that carry one as a tag. None keeps
+    /// everything.
+    pub filters: Vec<String>,
 }
 
 fn upstream(build: &Build, progress: &mut dyn FnMut(&str)) -> Result<PathBuf, String> {
@@ -277,6 +281,18 @@ pub fn build(build: &Build, progress: &mut dyn FnMut(&str)) -> Result<String, St
             &root,
         )?;
         let mut corpus = Corpus::open(&root).expect("the corpus was just written");
+        let named = |id: &str, tags: &[String]| {
+            let names = |filter: &String| id.contains(filter.as_str()) || tags.contains(filter);
+            build.filters.is_empty() || build.filters.iter().any(names)
+        };
+        let manifest = &mut corpus.manifest;
+        manifest.tests.retain(|test| named(&test.id, &test.tags));
+        manifest
+            .packages
+            .retain(|package| named(&package.id, &package.tags));
+        manifest
+            .scripts
+            .retain(|script| named(&script.id, &script.tags));
         (corpus.manifest.seeds, dropped_seeds) = generate(build, &corpus, progress)?;
         let manifest = serde_json::to_string_pretty(&corpus.manifest);
         scratch::write(

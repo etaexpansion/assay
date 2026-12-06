@@ -29,7 +29,7 @@ use common::{config, fake_gh, files, reference, script, serve, words};
 const TAG: &str = "corpus-9.9.9-1";
 
 const RULES: &str = r#"
-targets = ["aarch64-apple-darwin", "x86_64-unknown-linux-gnu"]
+targets = ["aarch64-apple-darwin", "aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu"]
 licenses = ["LICENSE-MIT"]
 snapshots = ["stderr", "stdout"]
 internal-features = ["rustc_attrs"]
@@ -239,7 +239,7 @@ const MINI: &[(&str, &str)] = &[
 ];
 
 const MINI_RULES: &str = r#"
-targets = ["aarch64-apple-darwin", "x86_64-unknown-linux-gnu"]
+targets = ["aarch64-apple-darwin", "aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu"]
 licenses = ["LICENSE-MIT"]
 snapshots = []
 internal-features = []
@@ -287,6 +287,7 @@ fn plan(work: &Path, rules: &str, upstream: Option<&Path>) -> Build {
         rustlantis: assay::fuzz::pins().rustlantis,
         cache: work.join("cache"),
         rustup: PathBuf::from("rustup"),
+        filters: Vec::new(),
     }
 }
 
@@ -669,7 +670,7 @@ fn converting_needs_what_the_rules_name() {
         "{error}"
     );
     let untargeted = Rules::parse(&RULES.replace(
-        "targets = [\"aarch64-apple-darwin\", \"x86_64-unknown-linux-gnu\"]",
+        "targets = [\"aarch64-apple-darwin\", \"aarch64-unknown-linux-gnu\", \"x86_64-unknown-linux-gnu\"]",
         "targets = []",
     ))
     .unwrap();
@@ -1233,6 +1234,40 @@ fn resolve(environment: &Environment, offline: bool) -> (Result<PathBuf, String>
 }
 
 #[test]
+fn a_filtered_build_keeps_only_what_is_named() {
+    let whole = built().corpus().manifest;
+    for filters in [vec!["ui/alpha"], vec!["beta", "demotests"]] {
+        let upstream = files(UPSTREAM);
+        let work = Scratch::new();
+        let mut build = plan(work.path(), RULES, Some(upstream.path()));
+        build.filters = filters.iter().map(|name| name.to_string()).collect();
+        run(&build).0.unwrap();
+        let root = work.path().join("corpus").join(TAG);
+        let narrowed = Corpus::open(&root).unwrap().manifest;
+        let named = |id: &str, tags: &[String]| {
+            filters
+                .iter()
+                .any(|filter| id.contains(filter) || tags.iter().any(|tag| tag == filter))
+        };
+        let tests = whole
+            .tests
+            .iter()
+            .filter(|test| named(&test.id, &test.tags));
+        let tests: Vec<_> = tests.cloned().collect();
+        let packages = whole.packages.iter();
+        let packages: Vec<_> = packages
+            .filter(|package| named(&package.id, &package.tags))
+            .cloned()
+            .collect();
+        assert!(!tests.is_empty());
+        assert!(tests.len() < whole.tests.len());
+        assert_eq!(narrowed.tests, tests);
+        assert_eq!(narrowed.packages, packages);
+        assert_eq!(packages.is_empty(), filters.len() == 1);
+    }
+}
+
+#[test]
 fn the_corpus_is_downloaded_once() {
     let server = serve();
     published(&server);
@@ -1770,11 +1805,18 @@ fn corpus_commands_explain_what_is_wrong() {
             &["corpus", "build", "--publish", "--upstream", "tree"],
             &environment
         ),
-        "`--upstream` and `--seeds` cannot be combined with `--publish`"
+        "`--upstream`, `--seeds`, and `--filter` cannot be combined with `--publish`"
     );
     assert_eq!(
         error(&["corpus", "build", "--publish", "--seeds=1"], &environment),
-        "`--upstream` and `--seeds` cannot be combined with `--publish`"
+        "`--upstream`, `--seeds`, and `--filter` cannot be combined with `--publish`"
+    );
+    assert_eq!(
+        error(
+            &["corpus", "build", "--publish", "--filter", "alpha"],
+            &environment
+        ),
+        "`--upstream`, `--seeds`, and `--filter` cannot be combined with `--publish`"
     );
     assert_eq!(
         error(&["corpus", "build", "--seeds", "few"], &environment),

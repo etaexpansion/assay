@@ -388,7 +388,7 @@ fn recording_keeps_the_scripts_that_pass_twice() {
 }
 
 const RULES: &str = r#"
-targets = ["aarch64-apple-darwin", "x86_64-unknown-linux-gnu"]
+targets = ["aarch64-apple-darwin", "aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu"]
 licenses = ["LICENSE-MIT"]
 snapshots = []
 internal-features = ["rustc_attrs"]
@@ -681,6 +681,7 @@ fn plan(work: &Path, upstream: &Path) -> Build {
         rustlantis: assay::fuzz::pins().rustlantis,
         cache: work.join("cache"),
         rustup: PathBuf::from("rustup"),
+        filters: Vec::new(),
     }
 }
 

@@ -63,6 +63,8 @@ Options for `corpus build`:
       --upstream <DIR>     Build from an upstream tree already on disk
       --publish            Publish the corpus as a GitHub release with `gh`
       --seeds <N>          Generate only the first N of the pinned fuzz seeds
+      --filter <NAME>      Keep only what has NAME in its identifier or as a
+                           tag. May be given more than once
       --jobs <N>           Worker threads [default: one per core]
 
 Options for `fuzz run`:
@@ -392,7 +394,7 @@ fn corpus_command(
     environment: &Environment,
     output: &mut dyn Write,
 ) -> Result<u8, String> {
-    let valued = ["--upstream", "--jobs", "--seeds", "--config"];
+    let valued = ["--upstream", "--jobs", "--seeds", "--filter", "--config"];
     let options = Options::parse(arguments, &valued, &["--publish", "--offline"])?;
     let pin = config::pin();
     let tag = pin.corpus_tag();
@@ -419,8 +421,10 @@ fn corpus_command(
             let upstream = upstream.map(|path| run::absolute(Path::new(&path)));
             let publish = options.flag("--publish");
             let seeds: Option<usize> = options.number("--seeds")?;
-            if publish && (upstream.is_some() || seeds.is_some()) {
-                let message = "`--upstream` and `--seeds` cannot be combined with `--publish`";
+            let filters = options.all("--filter");
+            if publish && (upstream.is_some() || seeds.is_some() || !filters.is_empty()) {
+                let message =
+                    "`--upstream`, `--seeds`, and `--filter` cannot be combined with `--publish`";
                 return Err(message.to_string());
             }
             let mut pinned = fuzz::pins().seeds;
@@ -446,6 +450,7 @@ fn corpus_command(
                 rustlantis: fuzz::pinned(environment),
                 cache: environment.cache.clone(),
                 rustup: environment.rustup.clone(),
+                filters,
             };
             let mut progress = |line: &str| drop(emit(output, line));
             let summary = corpus::build::build(&build, &mut progress)?;
