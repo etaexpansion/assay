@@ -1,0 +1,9 @@
+[reference]
+toolchain = "1.100.1"
+
+[candidate]
+driver = "rustc"
+path = "rustc"
+
+[baseline]
+path = "assay-baseline.toml"

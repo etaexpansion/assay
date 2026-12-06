@@ -1,0 +1,5 @@
+release = "1.100.1"
+commit = "20ddd01716a87c0fcf06ae4752d85a4abc15bcdf"
+corpus-revision = 1
+basic-revision = 1
+miri-toolchain = "nightly-2026-12-04"

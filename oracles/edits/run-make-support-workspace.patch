@@ -1,0 +1,12 @@
+The library the `run-make` scripts are written against is a member of the
+upstream workspace. It gets a workspace table of its own, so that it builds
+outside that workspace.
+
+--- a/src/tools/run-make-support/Cargo.toml
++++ b/src/tools/run-make-support/Cargo.toml
+@@ -28,3 +28,5 @@
+ 
+ [lib]
+ crate-type = ["lib", "dylib"]
++
++[workspace]

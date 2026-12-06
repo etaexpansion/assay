@@ -1,0 +1,41 @@
+name: Assay
+description: Judges a Rust compiler against the reference with the Assay test suites.
+inputs:
+  config:
+    description: The assay.toml that describes the candidate.
+    default: assay.toml
+  tier:
+    description: How much to run, as quick, full, or soak.
+    default: quick
+  version:
+    description: The release of Assay to run, as its tag. The ref the action is used at unless set.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - shell: sh
+      env:
+        VERSION: ${{ inputs.version || github.action_ref }}
+      run: |
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Linux-X64) target=x86_64-unknown-linux-musl ;;
+          macOS-ARM64) target=aarch64-apple-darwin ;;
+          *) echo "assay has no binary for $RUNNER_OS on $RUNNER_ARCH" >&2; exit 2 ;;
+        esac
+        mkdir -p "$RUNNER_TEMP/assay"
+        curl --proto '=https' --tlsv1.2 -sSfL "https://github.com/etaexpansion/assay/releases/download/$VERSION/assay-$target.tar.gz" | tar -xz -C "$RUNNER_TEMP/assay"
+        echo "$RUNNER_TEMP/assay" >> "$GITHUB_PATH"
+    - shell: sh
+      env:
+        CONFIG: ${{ inputs.config }}
+      run: assay doctor --install --config "$CONFIG"
+    - shell: sh
+      env:
+        CONFIG: ${{ inputs.config }}
+        TIER: ${{ inputs.tier }}
+      run: assay run --tier "$TIER" --config "$CONFIG" --format json --out "$RUNNER_TEMP/assay/results"
+    - shell: sh
+      if: always()
+      env:
+        CONFIG: ${{ inputs.config }}
+      run: assay report merge "$RUNNER_TEMP/assay/results" --config "$CONFIG" --summary "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,142 @@
+The integration tests of the standard library are targets of the `std`
+package, which builds the standard library itself. This makes them a package
+of their own, built against the standard library of the compiler under test.
+It names every test target, with the settings `library/std/Cargo.toml` gives
+them.
+
+--- /dev/null
++++ b/library/std/tests/Cargo.toml
+@@ -0,0 +1,129 @@
++[package]
++name = "stdtests"
++version = "0.0.0"
++edition = "2024"
++autotests = false
++
++[lib]
++path = "lib.rs"
++test = false
++doctest = false
++
++[dev-dependencies]
++rand = { version = "0.9.0", default-features = false, features = ["alloc"] }
++rand_xorshift = "0.4.0"
++
++[[test]]
++name = "ambiguous-hash_map"
++path = "ambiguous-hash_map.rs"
++
++[[test]]
++name = "builtin-clone"
++path = "builtin-clone.rs"
++
++[[test]]
++name = "create_dir_all_bare"
++path = "create_dir_all_bare.rs"
++
++[[test]]
++name = "env"
++path = "env.rs"
++
++[[test]]
++name = "env_modify"
++path = "env_modify.rs"
++
++[[test]]
++name = "eq-multidispatch"
++path = "eq-multidispatch.rs"
++
++[[test]]
++name = "error"
++path = "error.rs"
++
++[[test]]
++name = "istr"
++path = "istr.rs"
++
++[[test]]
++name = "log-knows-the-names-of-variants-in-std"
++path = "log-knows-the-names-of-variants-in-std.rs"
++
++[[test]]
++name = "minmax-stability-issue-23687"
++path = "minmax-stability-issue-23687.rs"
++
++[[test]]
++name = "num"
++path = "num.rs"
++
++[[test]]
++name = "panic"
++path = "panic.rs"
++
++[[test]]
++name = "path"
++path = "path.rs"
++
++[[test]]
++name = "pipe_subprocess"
++path = "pipe_subprocess.rs"
++harness = false
++
++[[test]]
++name = "process_spawning"
++path = "process_spawning.rs"
++
++[[test]]
++name = "run-time-detect"
++path = "run-time-detect.rs"
++
++[[test]]
++name = "seq-compare"
++path = "seq-compare.rs"
++
++[[test]]
++name = "slice-from-array-issue-113238"
++path = "slice-from-array-issue-113238.rs"
++
++[[test]]
++name = "switch-stdout"
++path = "switch-stdout.rs"
++
++[[test]]
++name = "sync"
++path = "sync/lib.rs"
++
++[[test]]
++name = "thread"
++path = "thread.rs"
++
++[[test]]
++name = "thread_local"
++path = "thread_local/lib.rs"
++
++[[test]]
++name = "time"
++path = "time.rs"
++
++[[test]]
++name = "type-name-unsized"
++path = "type-name-unsized.rs"
++
++[[test]]
++name = "volatile-fat-ptr"
++path = "volatile-fat-ptr.rs"
++
++[[test]]
++name = "win_delete_self"
++path = "win_delete_self.rs"
++
++[[test]]
++name = "windows"
++path = "windows.rs"
++
++[[test]]
++name = "windows_unix_socket"
++path = "windows_unix_socket.rs"
++
++[workspace]
+--- /dev/null
++++ b/library/std/tests/lib.rs
+@@ -0,0 +1,1 @@
++//! The package the standard library's integration tests are built in.

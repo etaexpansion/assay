@@ -1,0 +1,117 @@
+targets = ["aarch64-apple-darwin", "x86_64-unknown-linux-gnu"]
+licenses = ["COPYRIGHT", "LICENSE-APACHE", "LICENSE-MIT"]
+snapshots = ["stderr", "stdout", "fixed", "svg"]
+internal-features = [
+    "allocator_internals",
+    "allow_internal_unsafe",
+    "allow_internal_unstable",
+    "compiler_builtins",
+    "intrinsics",
+    "lang_items",
+    "link_llvm_intrinsics",
+    "no_core",
+    "panic_internals",
+    "prelude_import",
+    "profiler_runtime",
+    "rustc_attrs",
+    "rustc_private",
+    "staged_api",
+    "std_internals",
+    "test_unstable_lint",
+    "unsafe_pin_internals",
+]
+internals = ["rustc_dump", "#[rustc_", "#![rustc_", "miri_", "extern crate rustc_"]
+unspecified = ["type_name", "fn_addr_eq"]
+
+[[exclude]]
+path = "ui/threads-sendsync/task-comm-3.rs"
+reason = "prints from sixteen threads at once, in the order the scheduler picks"
+
+[[source]]
+name = "ui"
+upstream = "tests/ui"
+quick-per-directory = 1
+
+[[package]]
+name = "coretests"
+upstream = "library/coretests"
+lock = "library/Cargo.lock"
+
+[[package]]
+name = "alloctests"
+upstream = "library/alloctests"
+beside = ["library/alloc/src"]
+lock = "library/Cargo.lock"
+
+[[package]]
+name = "stdtests"
+upstream = "library/std/tests"
+lock = "library/Cargo.lock"
+needs = ["rand", "rand_xorshift"]
+
+[[source]]
+name = "miri-pass"
+upstream = "src/tools/miri/tests/pass"
+prepend = "//@ run-pass\n"
+
+[run-make]
+upstream = "tests/run-make"
+external-linker = [
+    "linker(",
+    "link_arg(",
+    "link_args(",
+    "link-arg",
+    "-Clinker",
+    "linker=",
+    "link-args",
+    "rust_lld",
+    "rust-lld",
+]
+strip = ["assert_stderr"]
+
+[run-make.support]
+name = "run_make_support"
+upstream = "src/tools/run-make-support"
+beside = ["src/build_helper", "src/rustdoc-json-types", "src/stage0"]
+lock = "Cargo.lock"
+
+[[run-make.drop]]
+reason = "drives rustdoc"
+contains = ["rustdoc()", "bare_rustdoc()", "htmldocck()"]
+
+[[run-make.drop]]
+reason = "reads the upstream source tree"
+contains = ["source_root()", "build_root()"]
+
+[[run-make.drop]]
+reason = "drives cargo"
+contains = ["cargo()"]
+
+[[run-make.drop]]
+reason = "passes an internal compiler flag"
+contains = ["\"-Z"]
+
+[[run-make.drop]]
+reason = "is specific to LLVM"
+contains = [
+    "llvm_filecheck()",
+    "llvm_profdata()",
+    "llvm_bcanalyzer()",
+    "llvm_dis()",
+    "llvm_dwarfdump()",
+    "llvm_pdbutil()",
+    "llvm_as()",
+    "llvm_opt()",
+    "llc()",
+    "clang()",
+    "llvm-ir",
+    "llvm-bc",
+    "lto",
+    "profile-generate",
+    "profile_generate",
+    "sanitizer",
+]
+
+[[run-make.drop]]
+reason = "asserts on compiler message text"
+contains = ["assert_stderr", "stderr_utf8()"]

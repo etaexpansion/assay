@@ -1,0 +1,44 @@
+Restores the `fmaf64` intrinsic, which is the one the reference has.
+
+diff --git a/generate/src/generation/intrinsics.rs b/generate/src/generation/intrinsics.rs
+index 74400aa..bcfa358 100644
+--- a/generate/src/generation/intrinsics.rs
++++ b/generate/src/generation/intrinsics.rs
+@@ -32,21 +32,20 @@ pub trait CoreIntrinsic {
+     }
+ }
+ 
+-struct Fma;
+-impl CoreIntrinsic for Fma {
++struct Fmaf64;
++impl CoreIntrinsic for Fmaf64 {
+     fn name(&self) -> &'static str {
+-        "fma"
++        "fmaf64"
+     }
+ 
+     fn dest_type(&self, ty: TyId, _: &TyCtxt) -> bool {
+-        matches!(ty, TyCtxt::F32 | TyCtxt::F64)
++        ty == TyCtxt::F64
+     }
+ 
+     fn choose_operands(&self, ctx: &GenerationCtx, dest: &Place) -> Option<Vec<Operand>> {
+-        let dest_ty = dest.ty(ctx.current_decls(), &ctx.tcx);
+-        let a = ctx.choose_operand(&[dest_ty], dest).ok()?;
+-        let b = ctx.choose_operand(&[dest_ty], dest).ok()?;
+-        let c = ctx.choose_operand(&[dest_ty], dest).ok()?;
++        let a = ctx.choose_operand(&[TyCtxt::F64], dest).ok()?;
++        let b = ctx.choose_operand(&[TyCtxt::F64], dest).ok()?;
++        let c = ctx.choose_operand(&[TyCtxt::F64], dest).ok()?;
+         Some(vec![a, b, c])
+     }
+ }
+@@ -177,7 +176,7 @@ impl CoreIntrinsic for Transmute {
+ impl GenerationCtx {
+     pub fn choose_intrinsic(&self, dest: &Place) -> Result<(Callee, Vec<Operand>)> {
+         let choices: [Box<dyn CoreIntrinsic>; 4] = [
+-            Box::new(Fma),
++            Box::new(Fmaf64),
+             Box::new(ArithOffset),
+             Box::new(Bswap),
+             Box::new(Transmute),

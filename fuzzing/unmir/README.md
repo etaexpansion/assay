@@ -131,12 +131,12 @@ sets the number of generated programs (16 by default). The MIR form is given to
 that nightly with `fmaf64` renamed to `fma`, the name it has there.
 
 ```sh
-./coverage.sh
+../../coverage.sh fuzzing/unmir
 ```
 
-`coverage.sh` runs the tests with coverage instrumentation and fails unless
-every region, function and line under `src/` is covered. It needs the
-`llvm-tools` component of the toolchain.
+`coverage.sh`, at the root of the repository, runs the tests with coverage
+instrumentation and fails unless every region, function and line under
+`src/` is covered. It needs the `llvm-tools` component of the toolchain.
 
 ## Fixtures
 

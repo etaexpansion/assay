@@ -1,0 +1,19 @@
+The library test crates are members of the upstream workspace. Each gets a
+workspace table of its own, so that it builds outside that workspace.
+
+--- a/library/alloctests/Cargo.toml
++++ b/library/alloctests/Cargo.toml
+@@ -48,3 +48,5 @@
+     'cfg(no_sync)',
+     'cfg(randomized_layouts)',
+ ]
++
++[workspace]
+--- a/library/coretests/Cargo.toml
++++ b/library/coretests/Cargo.toml
+@@ -37,3 +37,5 @@
+     'cfg(target_has_reliable_f128)',
+     'cfg(target_has_reliable_f128_math)',
+ ]
++
++[workspace]

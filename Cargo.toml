@@ -1,0 +1,7 @@
+[workspace]
+members = ["harness", "fuzzing/unmir"]
+exclude = [".assay", "basic"]
+resolver = "3"
+
+[profile.release]
+debug = "line-tables-only"
