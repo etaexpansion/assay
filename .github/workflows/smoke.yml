@@ -1,0 +1,44 @@
+name: smoke
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: smoke-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  smoke:
+    name: ${{ matrix.candidate }} compiler held to be ${{ matrix.expected }} on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04, ubuntu-24.04-arm]
+        candidate: [good, broken]
+        expected: [good, broken]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: .assay/cache/rustlantis
+          key: rustlantis-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('fuzzing/seeds.toml', 'fuzzing/rustlantis.patch') }}
+      - run: cargo build --release
+      - run: ci/smoke.sh ${{ matrix.candidate }} ${{ matrix.expected }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: smoke-${{ matrix.os }}-${{ matrix.candidate }}-as-${{ matrix.expected }}
+          path: |
+            .assay/smoke/*/logs/
+            .assay/smoke/*/summary.md
+            .assay/smoke/*/junit.xml
+            .assay/smoke/*/crates.lock.toml
+            .assay/smoke/*/bench.json
+          include-hidden-files: true
+          if-no-files-found: ignore
