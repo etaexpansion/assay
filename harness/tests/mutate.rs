@@ -239,6 +239,16 @@ fn the_pool_is_drawn_from_single_files_the_candidate_can_compile() {
     assert_eq!(tests.len(), 9);
     let candidate = identity();
     tests.extend(loaded(root, "runs", RUNS));
+    tests.extend(loaded(
+        root,
+        "spawns",
+        "//@ run-pass\nfn main() {\n    std::thread::spawn(|| println!(\"late\")).join().unwrap();\n}\n",
+    ));
+    tests.extend(loaded(
+        root,
+        "threaded",
+        "//@ check-pass\n//@ needs-threads\nfn main() {\n    let _ = 1;\n}\n",
+    ));
     let pool = mutate::pool(&tests, &candidate, 0, Mode::Verdict).unwrap();
     assert_eq!(
         pool.bases(),
@@ -254,7 +264,9 @@ fn the_pool_is_drawn_from_single_files_the_candidate_can_compile() {
     let mut nightly = identity();
     nightly.capabilities.nightly_features = true;
     let pool = mutate::pool(&tests, &nightly, 0, Mode::Crash).unwrap();
-    assert_eq!(pool.bases().len(), 5);
+    assert_eq!(pool.bases().len(), 7);
+    assert!(pool.bases().contains(&"oracle/spawns".to_string()));
+    assert!(pool.bases().contains(&"oracle/threaded".to_string()));
     assert!(mutate::pool(&loaded(root, "plain", PLAIN), &candidate, 0, Mode::Crash).is_none());
 
     let mut many = Vec::new();
