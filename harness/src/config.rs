@@ -66,6 +66,31 @@ pub fn reference(configured: Option<PathBuf>, rustup: &Path) -> Result<PathBuf, 
     }
 }
 
+/// The program a bare `name` stands for: the one in the first of
+/// `directories` that holds it. When that directory also holds `rustup`,
+/// the program there only starts a toolchain's own, and the answer is the
+/// one `rustup` names. A path, and a name that no directory holds, come back
+/// as given.
+pub fn located(name: &Path, directories: &[PathBuf], rustup: &Path) -> PathBuf {
+    let holds = |directory: &&PathBuf| directory.join(name).is_file();
+    let bare = name.components().count() == 1;
+    let Some(directory) = directories.iter().find(holds).filter(|_| bare) else {
+        return name.to_path_buf();
+    };
+    let found = directory.join(name);
+    if !directory.join("rustup").is_file() {
+        return found;
+    }
+    let which = Spec::new(rustup, ".").arguments(["which", &name.to_string_lossy()]);
+    let output = process::run(&which);
+    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if output.success() && !path.is_empty() {
+        PathBuf::from(path)
+    } else {
+        found
+    }
+}
+
 /// A project's `assay.toml`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]

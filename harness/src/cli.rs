@@ -564,7 +564,8 @@ fn bench_command(
                 .number("--jobs")?
                 .unwrap_or_else(schedule::default_workers);
             let lock = Lock::load(environment)?;
-            let suite = Suite::new(environment, lock, &reference, &config.compiler(), jobs);
+            let candidate = run::candidate(&config, environment);
+            let suite = Suite::new(environment, lock, &reference, &candidate, jobs);
             let repeat = options.number("--repeat")?.unwrap_or(bench::REPEAT);
             let filters = options.all("--filter");
             let offline = options.flag("--offline");

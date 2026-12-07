@@ -604,8 +604,13 @@ fn the_environment_is_read_from_variables() {
         "ASSAY_CACHE_DIR" => Some("/cache".to_string()),
         "ASSAY_CORPUS" => Some("corpus".to_string()),
         "GH_PATH" => Some("/tools/gh".to_string()),
+        "PATH" => Some("/first::relative:/second".to_string()),
         _ => None,
     });
+    assert_eq!(
+        environment.path,
+        [Path::new("/first"), Path::new("/second")]
+    );
     assert_eq!(environment.basic.as_deref(), Some(Path::new("/suite")));
     assert_eq!(environment.last_run(), Path::new("/cache/last-run.jsonl"));
     let here = std::env::current_dir().unwrap();
@@ -624,6 +629,7 @@ fn the_environment_is_read_from_variables() {
     assert_eq!(defaults.corpus_url, "x");
     assert_eq!((defaults.corpus, defaults.basic), (None, None));
     assert_eq!(defaults.gh, Path::new("gh"));
+    assert!(defaults.path.is_empty());
 }
 
 #[test]
