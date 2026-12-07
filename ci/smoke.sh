@@ -102,7 +102,7 @@ EOF
 run doctor doctor --config "$config"
 exits doctor 0
 
-run basic run basic --tier quick --config "$config" --format json --out "$results/basic"
+run basic run basic --tier full --config "$config" --format json --out "$results/basic"
 judge basic "$results/basic" basic
 
 run corpus-build corpus build --seeds 2 \

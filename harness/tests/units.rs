@@ -728,6 +728,31 @@ fn samples_and_shards_partition_a_plan() {
     assert!(sampled(2_000, 1).iter().all(|key| half.contains(key)));
 }
 
+#[test]
+fn a_start_that_finds_the_program_busy_is_tried_again() {
+    let busy = || std::io::Error::from_raw_os_error(libc::ETXTBSY);
+    let mut calls = 0;
+    let started = process::unless_busy(|| {
+        calls += 1;
+        if calls < 3 { Err(busy()) } else { Ok(calls) }
+    });
+    assert_eq!(started.unwrap(), 3);
+    let mut calls = 0;
+    let started: std::io::Result<()> = process::unless_busy(|| {
+        calls += 1;
+        Err(busy())
+    });
+    assert_eq!(started.unwrap_err().raw_os_error(), Some(libc::ETXTBSY));
+    assert_eq!(calls, process::BUSY_TRIES + 1);
+    let mut calls = 0;
+    let started: std::io::Result<()> = process::unless_busy(|| {
+        calls += 1;
+        Err(std::io::Error::from_raw_os_error(libc::ENOENT))
+    });
+    assert_eq!(started.unwrap_err().raw_os_error(), Some(libc::ENOENT));
+    assert_eq!(calls, 1);
+}
+
 proptest! {
     #[test]
     fn the_suite_is_its_files_without_hidden_ones_and_build_output(

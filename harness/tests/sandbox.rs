@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use assay::process::{self, Spec};
 use assay::sandbox::{self, Kind, Sandbox};
+#[cfg(target_os = "macos")]
 use assay::scratch::Scratch;
 use proptest::prelude::*;
 
