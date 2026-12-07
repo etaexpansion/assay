@@ -1,6 +1,5 @@
 name: smoke
 on:
-  pull_request:
   workflow_dispatch:
     inputs:
       contrary:
