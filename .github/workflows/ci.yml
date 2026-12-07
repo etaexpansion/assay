@@ -3,6 +3,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -25,8 +26,17 @@ jobs:
       - uses: ./.github/actions/setup
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
       - run: cargo fmt --all --check
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: .assay/cache/corpus
+          key: corpus-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('reference.toml') }}
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+      - run: cargo build --release
+      - run: ./target/release/assay doctor
+      - run: ./target/release/assay run --tier quick --format json --out results/
+      - run: ./target/release/assay report merge results/ --summary "$GITHUB_STEP_SUMMARY"
+        if: always()
   coverage:
     runs-on: ubuntu-24.04
     timeout-minutes: 90

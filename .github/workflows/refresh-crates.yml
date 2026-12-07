@@ -32,6 +32,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
+      actions: write
       contents: write
       pull-requests: write
     env:
@@ -58,8 +59,10 @@ jobs:
           git commit -am "Refresh the crates lock file"
           if [ -n "$HEAD" ]; then
             git push origin "HEAD:refs/heads/$HEAD"
+            gh workflow run ci.yml --ref "$HEAD"
             exit 0
           fi
           git switch -c "$BRANCH"
           git push origin "$BRANCH"
           gh pr create --head "$BRANCH" --title "Refresh the crates lock file" --body "Written by \`assay crates refresh\` in the \`refresh-crates\` workflow."
+          gh workflow run ci.yml --ref "$BRANCH"
