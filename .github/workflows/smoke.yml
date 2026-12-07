@@ -2,6 +2,11 @@ name: smoke
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      contrary:
+        description: Hold each compiler to the other's outcome, which every job must fail
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -9,13 +14,12 @@ concurrency:
   cancel-in-progress: true
 jobs:
   smoke:
-    name: ${{ matrix.candidate }} compiler held to be ${{ matrix.expected }} on ${{ matrix.os }}
+    name: ${{ matrix.candidate }} compiler on ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [macos-15, ubuntu-24.04, ubuntu-24.04-arm]
         candidate: [good, broken]
-        expected: [good, broken]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
@@ -31,11 +35,14 @@ jobs:
           path: .assay/cache/rustlantis
           key: rustlantis-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('fuzzing/seeds.toml', 'fuzzing/rustlantis.patch') }}
       - run: cargo build --release
-      - run: ci/smoke.sh ${{ matrix.candidate }} ${{ matrix.expected }}
+      - run: ci/smoke.sh "$CANDIDATE" "$EXPECTED"
+        env:
+          CANDIDATE: ${{ matrix.candidate }}
+          EXPECTED: ${{ inputs.contrary && (matrix.candidate == 'good' && 'broken' || 'good') || matrix.candidate }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: smoke-${{ matrix.os }}-${{ matrix.candidate }}-as-${{ matrix.expected }}
+          name: smoke-${{ matrix.os }}-${{ matrix.candidate }}
           path: |
             .assay/smoke/*/logs/
             .assay/smoke/*/summary.md
