@@ -235,7 +235,8 @@ impl Splicing<'_> {
 /// The pool for a candidate: up to [`POOL`] of `tests`, chosen by `seed`,
 /// each a single file of at most [`LARGEST`] bytes that the candidate has
 /// the capabilities to compile. The pool for metamorphic mode holds only
-/// tests that are run.
+/// tests that are run. Only the pool for crash mode holds tests that start
+/// threads, because what such a program prints can depend on the scheduler.
 pub fn pool(tests: &[Test], candidate: &Compiler, seed: u64, mode: Mode) -> Option<Pool> {
     let mut paths = BTreeSet::new();
     let mut sources = Vec::new();
@@ -249,7 +250,8 @@ pub fn pool(tests: &[Test], candidate: &Compiler, seed: u64, mode: Mode) -> Opti
         let suits = mode != Mode::Metamorphic || props.mode.runs();
         if alone && suits && test.configurations().iter().any(runs) && paths.insert(&test.path) {
             let text = suite::text(&test.path);
-            if text.len() <= LARGEST {
+            let threads = text.contains("thread::") || text.contains("needs-threads");
+            if text.len() <= LARGEST && (mode == Mode::Crash || !threads) {
                 sources.push((test.id.clone(), text));
             }
         }

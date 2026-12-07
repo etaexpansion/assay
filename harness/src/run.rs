@@ -53,6 +53,8 @@ pub struct Environment {
     pub work: PathBuf,
     /// The `rustup` program.
     pub rustup: PathBuf,
+    /// The directories programs are looked up in.
+    pub path: Vec<PathBuf>,
     /// Where the source of Rustlantis is downloaded from, in place of the
     /// pinned address.
     pub rustlantis_url: Option<String>,
@@ -93,6 +95,9 @@ impl Environment {
             upstream_url: or("ASSAY_UPSTREAM_URL", UPSTREAM_URL),
             gh: PathBuf::from(or("GH_PATH", "gh")),
             rustup: PathBuf::from(or("ASSAY_RUSTUP", "rustup")),
+            path: std::env::split_paths(&or("PATH", ""))
+                .filter(|directory| directory.is_absolute())
+                .collect(),
             rustlantis_url: variable("ASSAY_RUSTLANTIS_URL"),
             rustup_home: directory("RUSTUP_HOME").unwrap_or(home.join(".rustup")),
             home,
@@ -113,6 +118,15 @@ impl Environment {
     pub fn last_run(&self) -> PathBuf {
         self.cache.join("last-run.jsonl")
     }
+}
+
+/// The candidate `config` names. A bare program name is replaced by the
+/// program it stands for on this machine, so that the candidate is the same
+/// wherever it is started from.
+pub fn candidate(config: &config::Config, environment: &Environment) -> Compiler {
+    let mut compiler = config.compiler();
+    compiler.path = config::located(&compiler.path, &environment.path, &environment.rustup);
+    compiler
 }
 
 /// Everything `assay run` was asked for.
@@ -276,7 +290,7 @@ pub fn run(
     progress: &mut dyn FnMut(&str),
 ) -> Result<Finished, String> {
     let config = config::load(&request.config)?;
-    let compiler = config.compiler();
+    let compiler = candidate(&config, environment);
     let baseline = Baseline::load(&config.baseline.path)?;
     let all: Vec<String> = SUITES.iter().map(|suite| suite.to_string()).collect();
     let suites = if request.suites.is_empty() {

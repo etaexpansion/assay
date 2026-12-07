@@ -89,6 +89,10 @@ pub fn environment(scratch: &Scratch, suite: &Path) -> Environment {
         cache: scratch.path().join("cache"),
         basic: Some(suite.to_path_buf()),
         corpus: Some(empty_corpus(scratch)),
+        crates_lock: Some(scratch.write(
+            "no-crates.lock.toml",
+            "reference = \"1.100.1\"\nrefreshed = \"never\"\n",
+        )),
         work: scratch.path().join("work"),
         rustup: PathBuf::from("rustup"),
         ..Environment::default()

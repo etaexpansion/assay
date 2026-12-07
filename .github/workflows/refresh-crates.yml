@@ -1,0 +1,68 @@
+name: refresh-crates
+on:
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+  pull_request:
+    types: [labeled]
+permissions:
+  contents: read
+jobs:
+  resolve:
+    if: github.event_name != 'pull_request' || github.event.label.name == 'refresh-crates'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - run: |
+          git init --quiet --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git fetch --quiet --depth 1 origin "$GITHUB_REF"
+          git checkout --quiet FETCH_HEAD
+      - uses: ./.github/actions/setup
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo build --release
+      - run: ./target/release/assay doctor
+      - run: ./target/release/assay crates refresh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: crates-lock
+          path: crates-io-equivalency/crates.lock.toml
+  propose:
+    needs: resolve
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HEAD: ${{ github.head_ref }}
+      BRANCH: refresh-crates-${{ github.run_id }}
+    steps:
+      - run: |
+          git init --quiet --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git fetch --quiet --depth 1 origin "${HEAD:-$GITHUB_REF}"
+          git checkout --quiet FETCH_HEAD
+          gh auth setup-git
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: crates-lock
+          path: crates-io-equivalency
+      - run: |
+          if git diff --quiet; then
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Refresh the crates lock file"
+          if [ -n "$HEAD" ]; then
+            git push origin "HEAD:refs/heads/$HEAD"
+            gh workflow run ci.yml --ref "$HEAD"
+            exit 0
+          fi
+          git switch -c "$BRANCH"
+          git push origin "$BRANCH"
+          gh pr create --head "$BRANCH" --title "Refresh the crates lock file" --body "Written by \`assay crates refresh\` in the \`refresh-crates\` workflow."
+          gh workflow run ci.yml --ref "$BRANCH"

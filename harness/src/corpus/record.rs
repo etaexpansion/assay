@@ -32,6 +32,9 @@ pub const BROKEN: &str = "the reference reached no verdict";
 /// The reason for a test whose behavior depends on the optimization level.
 pub const OPT_LEVELS: &str = "differs between optimization levels";
 
+/// The reason for a test whose program prints where its source is.
+pub const PLACED: &str = "prints where its source is";
+
 /// The reason for a fuzz seed whose two forms the reference does not give
 /// one verdict.
 pub const FORMS: &str = "the forms of a fuzz seed differ";
@@ -76,11 +79,16 @@ pub fn claimed(props: &Props, verdict: &Verdict) -> bool {
 
 fn judge(
     props: &Props,
+    place: &str,
     first: Observation,
     second: &Observation,
 ) -> Result<Verdict, (&'static str, String)> {
+    let placed = |stdout: &[u8]| String::from_utf8_lossy(stdout).contains(place);
     match first {
         first if first != *second => Err((UNSTABLE, format!("{first:?}, then {second:?}"))),
+        Observation::Verdict(Verdict::Ran { stdout, .. }) if placed(&stdout) => {
+            Err((PLACED, format!("its output names `{place}`")))
+        }
         Observation::Verdict(verdict) if claimed(props, &verdict) => Ok(verdict),
         Observation::Verdict(verdict) => {
             Err((DISAGREES, format!("the reference's verdict: {verdict}")))
@@ -95,8 +103,9 @@ fn judge(
 ///
 /// The whole test is quarantined when its source contains one of the
 /// `unspecified` markers, or when an unwinding configuration is unstable,
-/// disagrees with the directives, or reaches no verdict, or when the
-/// unwinding configurations disagree with each other. An aborting
+/// prints the directory the test is in, disagrees with the directives, or
+/// reaches no verdict, or when the unwinding configurations disagree with
+/// each other. An aborting
 /// configuration with one of those problems is quarantined alone.
 pub fn record_test(reference: &Compiler, test: &Test, unspecified: &[String]) -> Recorded {
     let quarantine =
@@ -117,6 +126,8 @@ pub fn record_test(reference: &Compiler, test: &Test, unspecified: &[String]) ->
     {
         return whole(UNSPECIFIED, format!("the source mentions `{marker}`"));
     }
+    let file = std::path::absolute(&test.path).unwrap_or(test.path.clone());
+    let place = file.parent().unwrap_or(&file).display().to_string();
     let mut recorded = Recorded::default();
     let mut verdicts: Vec<(&Configuration, Verdict, f64)> = Vec::new();
     for configuration in test.configurations() {
@@ -127,7 +138,7 @@ pub fn record_test(reference: &Compiler, test: &Test, unspecified: &[String]) ->
         let first = reference.observe(test, configuration, Scratch::new().path());
         let seconds = started.elapsed().as_secs_f64();
         let second = reference.observe(test, configuration, Scratch::new().path());
-        match judge(&test.props, first.observation, &second.observation) {
+        match judge(&test.props, &place, first.observation, &second.observation) {
             Ok(verdict) => verdicts.push((configuration, verdict, seconds)),
             Err((reason, detail)) if configuration.abort => {
                 recorded

@@ -214,6 +214,10 @@ fn a_crate_is_fetched_once_with_everything_its_lock_file_names() {
         TINY
     );
     assert_eq!(
+        std::fs::read_to_string(directory.join("Cargo.toml")).unwrap(),
+        format!("{}\n[workspace]\n", manifest("tiny", "1.0.0"))
+    );
+    assert_eq!(
         std::fs::read_to_string(directory.join("Cargo.lock")).unwrap(),
         tiny.lock
     );
@@ -225,6 +229,35 @@ fn a_crate_is_fetched_once_with_everything_its_lock_file_names() {
     let hits = server.hits().len();
     assert_eq!(quiet(&suite, "tiny", true), Ok(directory));
     assert_eq!(server.hits().len(), hits);
+}
+
+proptest! {
+    #[test]
+    fn a_manifest_made_to_stand_alone_is_the_root_of_one_workspace(
+        name in "[a-z]{1,8}",
+        rooted in any::<bool>(),
+        resolver in 1u8..4,
+    ) {
+        let package = format!("[package]\nname = \"{name}\"\nversion = \"1.0.0\"\n");
+        let written = if rooted {
+            format!("{package}\n[workspace]\nresolver = \"{resolver}\"\n")
+        } else {
+            package.clone()
+        };
+        let alone = crates::standing_alone(&written);
+        prop_assert!(alone.starts_with(&written));
+        prop_assert_eq!(alone == written, rooted);
+        let table: toml::Table = toml::from_str(&alone).unwrap();
+        prop_assert!(table.contains_key("workspace"));
+        prop_assert_eq!(table["package"]["name"].as_str(), Some(name.as_str()));
+        prop_assert_eq!(crates::standing_alone(&alone), alone.clone());
+    }
+}
+
+#[test]
+fn a_manifest_that_cannot_be_read_still_gets_its_own_workspace() {
+    assert_eq!(crates::standing_alone("= no"), "= no\n[workspace]\n");
+    assert_eq!(crates::standing_alone(""), "\n[workspace]\n");
 }
 
 fn tested(stopped: Option<(&'static str, Exit)>, tests: &[(&str, Status)], log: &str) -> Tested {

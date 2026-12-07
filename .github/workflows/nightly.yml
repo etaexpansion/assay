@@ -1,0 +1,194 @@
+name: nightly
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+  pull_request:
+    types: [labeled]
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.event_name != 'pull_request' || github.event.label.name == 'nightly'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - run: |
+          git init --quiet --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git fetch --quiet --depth 1 origin "$GITHUB_REF"
+          git checkout --quiet FETCH_HEAD
+      - uses: ./.github/actions/setup
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo build --release
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: assay-${{ matrix.os }}
+          path: target/release/assay
+  shard:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        exclude:
+          - os: macos-15
+            shard: 5
+          - os: macos-15
+            shard: 6
+          - os: macos-15
+            shard: 7
+          - os: macos-15
+            shard: 8
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 300
+    env:
+      SHARDS: ${{ matrix.os == 'macos-15' && 4 || 8 }}
+    steps:
+      - run: |
+          git init --quiet --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git fetch --quiet --depth 1 origin "$GITHUB_REF"
+          git checkout --quiet FETCH_HEAD
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: assay-${{ matrix.os }}
+      - run: chmod +x assay
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: .assay/cache/corpus
+          key: corpus-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('reference.toml') }}
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: .assay/cache/crates
+          key: crates-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates-io-equivalency/crates.lock.toml') }}
+      - run: ./assay doctor
+      - run: ./assay run --tier full --shard "${{ matrix.shard }}/$SHARDS" --format json --out results/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: results-${{ matrix.os }}-${{ matrix.shard }}
+          path: results/
+  fuzz:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - run: |
+          git init --quiet --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git fetch --quiet --depth 1 origin "$GITHUB_REF"
+          git checkout --quiet FETCH_HEAD
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: assay-${{ matrix.os }}
+      - run: chmod +x assay
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: .assay/cache/corpus
+          key: corpus-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('reference.toml') }}
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: .assay/cache/rustlantis
+          key: rustlantis-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('fuzzing/seeds.toml', 'fuzzing/rustlantis.patch') }}
+      - run: ./assay run fuzz --tier full --budget 60m --format json --out results/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: findings-${{ matrix.os }}
+          path: |
+            results/
+            .assay/findings/
+          include-hidden-files: true
+          if-no-files-found: ignore
+  bench:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 350
+    steps:
+      - run: |
+          git init --quiet --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git fetch --quiet --depth 1 origin "$GITHUB_REF"
+          git checkout --quiet FETCH_HEAD
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: assay-${{ matrix.os }}
+      - run: chmod +x assay
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: .assay/cache/crates
+          key: crates-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates-io-equivalency/crates.lock.toml') }}
+      - run: ./assay crates fetch
+      - run: ./assay bench run --offline --out bench.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: bench-${{ matrix.os }}
+          path: bench.json
+  report:
+    needs: [build, shard]
+    if: always() && needs.build.result == 'success'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - run: |
+          git init --quiet --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git fetch --quiet --depth 1 origin "$GITHUB_REF"
+          git checkout --quiet FETCH_HEAD
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: assay-${{ matrix.os }}
+      - run: chmod +x assay
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: results-${{ matrix.os }}-*
+          path: results
+          merge-multiple: true
+      - run: ./assay report merge results/ --summary "$GITHUB_STEP_SUMMARY" --junit junit.xml
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: junit-${{ matrix.os }}
+          path: junit.xml
+          if-no-files-found: ignore
+  track:
+    needs: [report, fuzz]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      TITLE: The nightly run regressed
+    steps:
+      - run: |
+          number=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "It regressed again: $RUN"
+          else
+            gh issue create --title "$TITLE" --body "The nightly run regressed: $RUN"
+          fi

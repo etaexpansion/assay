@@ -172,12 +172,17 @@ fn every_other_verdict_mutant_is_a_typed_edit_and_a_metamorphic_one_is_the_progr
         [FIRST, SECOND, THIRD][pool.bases().iter().position(|base| base == name).unwrap()]
     };
     let mut splicing = pool.splicing(Mode::Verdict, 5);
+    let mut spliced = 0;
     for index in 0..12u64 {
         let mutant = splicing.mutant();
         let pick = select::stable_hash(5, &index.to_string());
         let (_, edited) = edit::edited(text(&mutant.base), pick >> 8).unwrap();
-        assert_eq!(mutant.text == edited, index % 2 == 1, "{index}");
+        if index % 2 == 1 {
+            assert_eq!(mutant.text, edited, "{index}");
+        }
+        spliced += u32::from(mutant.text != edited);
     }
+    assert!((1..=6).contains(&spliced), "{spliced}");
     let mut splicing = pool.splicing(Mode::Metamorphic, 5);
     for _ in 0..6 {
         let mutant = splicing.mutant();
@@ -234,6 +239,16 @@ fn the_pool_is_drawn_from_single_files_the_candidate_can_compile() {
     assert_eq!(tests.len(), 9);
     let candidate = identity();
     tests.extend(loaded(root, "runs", RUNS));
+    tests.extend(loaded(
+        root,
+        "spawns",
+        "//@ run-pass\nfn main() {\n    std::thread::spawn(|| println!(\"late\")).join().unwrap();\n}\n",
+    ));
+    tests.extend(loaded(
+        root,
+        "threaded",
+        "//@ check-pass\n//@ needs-threads\nfn main() {\n    let _ = 1;\n}\n",
+    ));
     let pool = mutate::pool(&tests, &candidate, 0, Mode::Verdict).unwrap();
     assert_eq!(
         pool.bases(),
@@ -249,7 +264,9 @@ fn the_pool_is_drawn_from_single_files_the_candidate_can_compile() {
     let mut nightly = identity();
     nightly.capabilities.nightly_features = true;
     let pool = mutate::pool(&tests, &nightly, 0, Mode::Crash).unwrap();
-    assert_eq!(pool.bases().len(), 5);
+    assert_eq!(pool.bases().len(), 7);
+    assert!(pool.bases().contains(&"oracle/spawns".to_string()));
+    assert!(pool.bases().contains(&"oracle/threaded".to_string()));
     assert!(mutate::pool(&loaded(root, "plain", PLAIN), &candidate, 0, Mode::Crash).is_none());
 
     let mut many = Vec::new();

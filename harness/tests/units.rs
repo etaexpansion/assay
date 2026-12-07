@@ -12,6 +12,7 @@ use assay::config;
 use assay::outcome::{Outcome, Record, Verdict};
 use assay::process::{self, CAPTURE_LIMIT, Exit, Spec};
 use assay::report;
+use assay::run::{self, Environment};
 use assay::schedule::{default_workers, schedule};
 use assay::scratch::{self, Scratch};
 use assay::select::{self, Selection, Tier};
@@ -728,6 +729,31 @@ fn samples_and_shards_partition_a_plan() {
     assert!(sampled(2_000, 1).iter().all(|key| half.contains(key)));
 }
 
+#[test]
+fn a_start_that_finds_the_program_busy_is_tried_again() {
+    let busy = || std::io::Error::from_raw_os_error(libc::ETXTBSY);
+    let mut calls = 0;
+    let started = process::unless_busy(|| {
+        calls += 1;
+        if calls < 3 { Err(busy()) } else { Ok(calls) }
+    });
+    assert_eq!(started.unwrap(), 3);
+    let mut calls = 0;
+    let started: std::io::Result<()> = process::unless_busy(|| {
+        calls += 1;
+        Err(busy())
+    });
+    assert_eq!(started.unwrap_err().raw_os_error(), Some(libc::ETXTBSY));
+    assert_eq!(calls, process::BUSY_TRIES + 1);
+    let mut calls = 0;
+    let started: std::io::Result<()> = process::unless_busy(|| {
+        calls += 1;
+        Err(std::io::Error::from_raw_os_error(libc::ENOENT))
+    });
+    assert_eq!(started.unwrap_err().raw_os_error(), Some(libc::ENOENT));
+    assert_eq!(calls, 1);
+}
+
 proptest! {
     #[test]
     fn the_suite_is_its_files_without_hidden_ones_and_build_output(
@@ -881,6 +907,72 @@ proptest! {
         let results = schedule(&jobs, workers, |job| u32::from(*job) + 1, |_, _| true);
         let expected: Vec<Option<u32>> = jobs.iter().map(|job| Some(u32::from(*job) + 1)).collect();
         prop_assert_eq!(results, expected);
+    }
+}
+
+#[test]
+fn a_bare_program_name_is_replaced_by_the_program_it_stands_for() {
+    let tools = Scratch::new();
+    let [empty, plain, proxies] = ["empty", "plain", "proxies"].map(|name| tools.path().join(name));
+    script(&tools, "plain/candidate", "exit 0");
+    script(&tools, "proxies/candidate", "exit 0");
+    std::fs::create_dir_all(empty.join("candidate")).unwrap();
+    let rustup = script(
+        &tools,
+        "proxies/rustup",
+        "[ \"$1 $2\" = 'which candidate' ] && echo /toolchain/bin/candidate",
+    );
+    let name = Path::new("candidate");
+    let plain_first = [empty.clone(), plain.clone(), proxies.clone()];
+    assert_eq!(
+        config::located(name, &plain_first, &rustup),
+        plain.join("candidate")
+    );
+    let proxies_first = [empty, proxies.clone(), plain.clone()];
+    assert_eq!(
+        config::located(name, &proxies_first, &rustup),
+        Path::new("/toolchain/bin/candidate")
+    );
+    let silent = script(&tools, "silent", "exit 0");
+    let failing = script(&tools, "failing", "echo /somewhere/candidate; exit 1");
+    for rustup in [silent, failing, PathBuf::from("/nonexistent/rustup")] {
+        assert_eq!(
+            config::located(name, &proxies_first, &rustup),
+            proxies.join("candidate")
+        );
+    }
+    assert_eq!(config::located(name, &[], &rustup), name);
+    let absent = Path::new("absent");
+    assert_eq!(config::located(absent, &proxies_first, &rustup), absent);
+
+    let file = tools.write("project/assay.toml", "[candidate]\npath = \"candidate\"\n");
+    let config = config::load(&file).unwrap();
+    let mut environment = Environment::default();
+    assert_eq!(run::candidate(&config, &environment).path, name);
+    environment.path = vec![plain.clone()];
+    assert_eq!(
+        run::candidate(&config, &environment).path,
+        plain.join("candidate")
+    );
+}
+
+proptest! {
+    #[test]
+    fn a_path_to_a_program_is_left_as_it_is(
+        directory in "d[a-z]{0,6}",
+        name in "n[a-z]{0,6}",
+        rooted in any::<bool>(),
+    ) {
+        let tools = Scratch::new();
+        script(&tools, &name, "exit 0");
+        script(&tools, &format!("{directory}/{name}"), "exit 0");
+        let directories = [tools.path().to_path_buf(), tools.path().join(&directory)];
+        let root = if rooted { tools.path().display().to_string() } else { ".".to_string() };
+        let path = PathBuf::from(format!("{root}/{directory}/{name}"));
+        let rustup = Path::new("/nonexistent/rustup");
+        prop_assert_eq!(config::located(&path, &directories, rustup), path);
+        let bare = config::located(Path::new(&name), &directories, rustup);
+        prop_assert_eq!(bare, tools.path().join(&name));
     }
 }
 

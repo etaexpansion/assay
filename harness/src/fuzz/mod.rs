@@ -480,7 +480,7 @@ pub fn session(
     }
     Ok(Session {
         reference: record::reference(&reference),
-        candidate: config.compiler(),
+        candidate: run::candidate(config, environment),
         miri,
         check_all,
         findings: environment.work.join("findings"),

@@ -15,6 +15,12 @@ use serde::{Deserialize, Serialize};
 /// [`Spec`] says otherwise.
 pub const CAPTURE_LIMIT: usize = 1 << 20;
 
+/// How often a program whose file is still open for writing is tried again,
+/// and how long each try waits. A file written by one thread stays open in
+/// a child another thread is starting, until that child runs its program.
+pub const BUSY_TRIES: u32 = 100;
+const BUSY_PAUSE: Duration = Duration::from_millis(10);
+
 /// The environment variables a child inherits from `assay` itself.
 pub const INHERITED: [&str; 13] = [
     "PATH",
@@ -214,7 +220,7 @@ pub fn run(spec: &Spec) -> Output {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .process_group(0);
-    let mut child = match command.spawn() {
+    let mut child = match unless_busy(|| command.spawn()) {
         Ok(child) => child,
         Err(error) => {
             return Output {
@@ -238,6 +244,25 @@ pub fn run(spec: &Spec) -> Output {
         stderr: stderr.join().expect("the stderr reader does not panic"),
         seconds,
         peak_kilobytes: usage.ru_maxrss as u64 / PEAK_UNITS_PER_KILOBYTE,
+    }
+}
+
+/// What `start` returns, tried again while it fails because the program's
+/// file is open for writing, up to [`BUSY_TRIES`] more times.
+///
+/// # Errors
+///
+/// Returns the error `start` last failed with.
+pub fn unless_busy<T>(mut start: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
+    let mut tries = 0;
+    loop {
+        let started = start();
+        let busy = matches!(&started, Err(error) if error.raw_os_error() == Some(libc::ETXTBSY));
+        if !busy || tries == BUSY_TRIES {
+            return started;
+        }
+        tries += 1;
+        std::thread::sleep(BUSY_PAUSE);
     }
 }
 

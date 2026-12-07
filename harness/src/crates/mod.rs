@@ -203,6 +203,18 @@ pub struct Expected {
     pub seconds: f64,
 }
 
+/// Returns a crate's manifest as one that is the root of its own workspace,
+/// so that Cargo reads no manifest above the crate.
+pub fn standing_alone(manifest: &str) -> String {
+    let rooted =
+        toml::from_str::<toml::Table>(manifest).is_ok_and(|table| table.contains_key("workspace"));
+    if rooted {
+        manifest.to_string()
+    } else {
+        format!("{manifest}\n[workspace]\n")
+    }
+}
+
 /// Classifies a crate by what building and testing it with the reference
 /// came to.
 pub fn classify(tested: &Tested, seconds: f64) -> Expected {
@@ -387,6 +399,9 @@ impl Suite {
         let _ = std::fs::remove_dir_all(&directory);
         archive::unpack_source(&package, &[String::new()], &directory)?;
         let _ = std::fs::remove_file(&package);
+        let manifest = directory.join("Cargo.toml");
+        let written = std::fs::read_to_string(&manifest).unwrap_or_default();
+        scratch::write(&manifest, standing_alone(&written));
         Ok(directory)
     }
 
