@@ -816,6 +816,14 @@ fn recording_quarantines_what_cannot_be_trusted() {
     );
     assert_eq!(quarantined(&unmarked), [(None, record::DISAGREES)]);
     assert_eq!(unmarked.quarantine[0].detail, record::UNMARKED);
+    let placed = record_one(
+        &compiler,
+        "//@ run-pass\nfn main() { println!(\"in {}\", file!()); }\n",
+    );
+    assert_eq!(quarantined(&placed), [(None, record::PLACED)]);
+    let detail = &placed.quarantine[0].detail;
+    assert!(detail.starts_with("its output names `/"), "{detail}");
+    assert!(placed.expectations.is_empty());
     let timed = record_one(
         &compiler,
         "//@ run-pass\n//@ compile-flags: --test\n#[test]\nfn slow() { std::thread::sleep(std::time::Duration::from_millis(30)); }\n",

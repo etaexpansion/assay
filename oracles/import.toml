@@ -31,6 +31,10 @@ unspecified = ["type_name", "fn_addr_eq"]
 path = "ui/threads-sendsync/task-comm-3.rs"
 reason = "prints from sixteen threads at once, in the order the scheduler picks"
 
+[[exclude]]
+path = "ui/threads-sendsync/comm.rs"
+reason = "prints from two threads at once, in the order the scheduler picks"
+
 [[source]]
 name = "ui"
 upstream = "tests/ui"
